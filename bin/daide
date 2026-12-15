@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# subq — chạy Claude Code (nguyên harness) với model SubQ Savant, tách biệt khỏi ~/.claude
+# daide — DAIDE CODE: chạy Claude Code (nguyên harness) với model SubQ Savant, tách biệt khỏi ~/.claude
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
@@ -8,6 +8,7 @@ PORT="${SUBQ_PROXY_PORT:-4141}"
 PIDFILE="$ROOT/logs/proxy.pid"
 LOG="$ROOT/logs/proxy.log"
 MODEL="${SUBQ_MODEL:-subq-savant-latest}"
+source "$ROOT/bin/banner.sh"
 
 load_env() {
   [[ -f "$ENV_FILE" && -x "$ROOT/.venv/bin/litellm" ]] || { echo "Chưa cài. Chạy: $ROOT/install.sh"; exit 1; }
@@ -66,11 +67,13 @@ direct_test() {
 
 usage() {
   cat <<EOF
-subq                 Mở Claude Code chạy bằng SubQ (thư mục hiện tại)
-subq -p "câu hỏi"    Hỏi một lần rồi thoát (mọi tham số của claude đều dùng được)
-subq key             Nhập / đổi SubQ API key
-subq test            Gọi thẳng API SubQ để kiểm tra key
-subq status|stop|log Trạng thái / tắt / xem log proxy
+DAIDE CODE — Claude Code chạy bằng model SubQ Savant
+
+daide                 Mở DAIDE CODE trong thư mục hiện tại
+daide -p "câu hỏi"    Hỏi một lần rồi thoát (mọi tham số của claude đều dùng được)
+daide key             Nhập / đổi SubQ API key
+daide test            Gọi thẳng API SubQ để kiểm tra key
+daide status|stop|log Trạng thái / tắt / xem log proxy
 EOF
 }
 
@@ -83,9 +86,25 @@ case "${1:-}" in
   help|-h|--help) usage; exit ;;
 esac
 
+# Phiên tương tác (không có -p/--print) -> hiện logo
+interactive=1
+for a in "$@"; do [[ "$a" == "-p" || "$a" == "--print" ]] && interactive=0; done
+[[ -t 1 ]] || interactive=0
+(( interactive )) && daide_banner "model $MODEL · chạy trên Claude Code"
+
 load_env
 if [[ -z "${SUBQ_API_KEY:-}" ]]; then set_key; load_env; fi
 proxy_start
+
+# Nhãn DAIDE CODE trong phiên: thanh trạng thái + thông báo khi mở (cài đặt chính thức của Claude Code)
+BRANDING="$ROOT/claude-home/daide-branding.json"
+cat >"$BRANDING" <<JSON
+{
+  "statusLine": { "type": "command", "command": "DAIDE_MODEL_LABEL='$MODEL' '$ROOT/bin/statusline.sh'", "padding": 0 },
+  "companyAnnouncements": ["◆ DAIDE CODE · model $MODEL qua SubQ · gõ /help để xem lệnh"]
+}
+JSON
+(( interactive )) && printf '\033]0;DAIDE CODE\007'   # tiêu đề tab terminal
 
 export CLAUDE_CONFIG_DIR="$ROOT/claude-home"          # cấu hình, lịch sử, memory riêng
 export ANTHROPIC_BASE_URL="http://127.0.0.1:$PORT"
@@ -99,5 +118,6 @@ export CLAUDE_CODE_SUBAGENT_MODEL="$MODEL"
 export CLAUDE_CODE_MAX_CONTEXT_TOKENS=4000000
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
 export DISABLE_AUTOUPDATER=1
+export CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1   # giữ tiêu đề "DAIDE CODE"
 
-exec claude "$@"
+exec claude --settings "$BRANDING" "$@"

@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Cài subq-cli: venv LiteLLM riêng, file .env, thư mục cấu hình Claude riêng, lệnh `subq`
+# Cài DAIDE CODE: venv LiteLLM riêng, file .env, thư mục cấu hình Claude riêng, lệnh `daide`
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BIN_DIR="${SUBQ_BIN_DIR:-$HOME/.local/bin}"
+BIN_DIR="${DAIDE_BIN_DIR:-${SUBQ_BIN_DIR:-$HOME/.local/bin}}"
 cd "$ROOT"
+source "$ROOT/bin/banner.sh"
+daide_banner "Trình cài đặt · Claude Code chạy bằng model SubQ Savant"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Thiếu '$1'. $2"; exit 1; }; }
 need claude "Cài Claude Code trước: https://code.claude.com/docs/en/setup"
@@ -34,10 +36,12 @@ mkdir -p claude-home logs
 [[ -f claude-home/settings.json ]] || cp templates/settings.json claude-home/settings.json
 [[ -f claude-home/.claude.json ]]  || printf '{"hasCompletedOnboarding": true, "theme": "dark"}\n' > claude-home/.claude.json
 
-echo "4/4 Tạo lệnh subq trong $BIN_DIR ..."
-chmod +x bin/subq
+echo "4/4 Tạo lệnh daide trong $BIN_DIR ..."
+chmod +x bin/daide bin/*.sh
 mkdir -p "$BIN_DIR"
-ln -sf "$ROOT/bin/subq" "$BIN_DIR/subq"
+ln -sf "$ROOT/bin/daide" "$BIN_DIR/daide"
+# Gỡ lệnh cũ `subq` nếu nó trỏ vào repo này
+if [[ -L "$BIN_DIR/subq" && "$(readlink "$BIN_DIR/subq")" == "$ROOT/bin/subq" ]]; then unlink "$BIN_DIR/subq"; fi
 case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) echo "    Lưu ý: $BIN_DIR chưa có trong PATH. Thêm dòng sau vào ~/.zshrc hoặc ~/.bashrc:"
@@ -45,7 +49,7 @@ case ":$PATH:" in
 esac
 
 echo
-echo "Xong. Tiếp theo:"
-echo "  subq key    # dán SubQ API key"
-echo "  subq test   # kiểm tra key"
-echo "  subq        # mở Claude Code chạy bằng SubQ"
+echo "✔ Đã cài DAIDE CODE. Tiếp theo:"
+echo "  daide key    # dán SubQ API key"
+echo "  daide test   # kiểm tra key"
+echo "  daide        # mở DAIDE CODE"
