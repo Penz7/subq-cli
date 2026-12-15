@@ -9,6 +9,9 @@ model_list:
       additional_drop_params: ["temperature", "top_p", "top_k"]
 
 litellm_settings:
+  # Mặc định LiteLLM chuyển Claude Code sang /v1/responses; nhánh đó làm mất kết quả công cụ
+  # ("Missing function_call_output"). Ép dùng /v1/chat/completions.
+  use_chat_completions_url_for_anthropic_messages: true
   drop_params: true          # bỏ các tham số SubQ không hỗ trợ thay vì báo lỗi 400
   num_retries: 3             # tự thử lại khi 429 / 5xx
   request_timeout: 600

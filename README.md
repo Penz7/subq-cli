@@ -93,7 +93,16 @@ Tuỳ chọn qua biến môi trường:
 
 ## Lưu ý
 
-- **Auto mode không dùng được.** Bộ kiểm tra an toàn của auto mode chạy trên server Anthropic và chỉ hoạt động với model Claude. `daide` mặc định hỏi trước mỗi thao tác. Nhấn Shift+Tab để chuyển sang accept edits nếu muốn (khi đó không có bước kiểm tra nào).
+- **Chế độ quyền** (Shift+Tab để chuyển, hoặc `--permission-mode`). Đã thử với SubQ:
+
+  | Chế độ | Kết quả |
+  |---|---|
+  | default | Chạy được. Hỏi trước khi sửa file hoặc chạy lệnh. |
+  | acceptEdits | Chạy được. Sửa file không hỏi. |
+  | plan | Chạy được. Chỉ lập kế hoạch, không sửa file. |
+  | auto | Chạy một phần. Sửa file và lệnh chỉ đọc vẫn chạy; thao tác cần bộ kiểm tra an toàn (subagent, lệnh rủi ro) bị từ chối khi chạy `-p`, hoặc phải tự duyệt khi chạy tương tác, vì bộ kiểm tra nằm trên server Anthropic và chỉ dùng được với model Claude. |
+
+- **Công cụ và MCP:** Bash (nhiều lần gọi liên tiếp), Read, Write, subagent và MCP (thêm bằng `daide mcp add ...` hoặc `--mcp-config`) đều chạy được. MCP đã cài cho `claude` thường không tự có trong `daide`, vì cấu hình tách riêng.
 - Dòng `[claude-code:unrecognized_model]` khi khởi động là cảnh báo vô hại: Claude Code không biết tên model SubQ.
 - Savant chỉ nhận `temperature = 1`. Proxy tự bỏ `temperature`, `top_p`, `top_k` và các tham số SubQ không hỗ trợ, đồng thời tự thử lại khi gặp 429 hoặc 5xx.
 - Proxy tự khởi động lại khi bạn đổi key bằng `daide key`.
@@ -104,6 +113,7 @@ Tuỳ chọn qua biến môi trường:
 
 | Thông báo | Cách xử lý |
 |---|---|
+| `Missing function_call_output for call_id` | Proxy cũ còn chạy với cấu hình cũ: `daide stop` rồi mở lại `daide` |
 | `401 ... Invalid or unknown API key` | `daide key` để nhập lại key, rồi `daide test` |
 | `402 insufficient_credits` | Nạp credit ở console.subq.ai |
 | `429 rate_limit_exceeded` | Đợi một chút; Savant giới hạn 250 request/phút, 10 request đồng thời |

@@ -26,13 +26,14 @@ set_key() {
 
 proxy_up() { curl -fs -m 2 "http://127.0.0.1:$PORT/health/liveliness" >/dev/null 2>&1; }
 
-key_fp() { printf '%s' "$SUBQ_API_KEY" | shasum -a 256 | cut -c1-16; }
+# Dấu vân tay key + cấu hình proxy: đổi một trong hai thì proxy tự khởi động lại
+key_fp() { { printf '%s' "$SUBQ_API_KEY"; cat "$ROOT/litellm.yaml"; } | shasum -a 256 | cut -c1-16; }
 
 proxy_start() {
   # Proxy đang chạy với key khác (vừa đổi key) -> khởi động lại
   if proxy_up; then
     [[ "$(cat "$PIDFILE.key" 2>/dev/null)" == "$(key_fp)" ]] && return 0
-    echo "Key đã đổi, khởi động lại proxy ..."; proxy_stop >/dev/null
+    echo "Key hoặc cấu hình đã đổi, khởi động lại proxy ..."; proxy_stop >/dev/null
   fi
   echo "Đang bật proxy SubQ ở cổng $PORT ..."
   ( cd "$ROOT" && nohup "$ROOT/.venv/bin/litellm" --config "$ROOT/litellm.yaml" \
