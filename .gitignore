@@ -1,0 +1,7 @@
+# Bí mật và dữ liệu cục bộ, không bao giờ commit
+.env
+.env.*
+.venv/
+logs/
+claude-home/
+.DS_Store

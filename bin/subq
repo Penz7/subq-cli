@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# subq — chạy Claude Code (nguyên harness) với model SubQ Savant, tách biệt khỏi ~/.claude
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+ENV_FILE="$ROOT/.env"
+PORT="${SUBQ_PROXY_PORT:-4141}"
+PIDFILE="$ROOT/logs/proxy.pid"
+LOG="$ROOT/logs/proxy.log"
+MODEL="${SUBQ_MODEL:-subq-savant-latest}"
+
+load_env() {
+  [[ -f "$ENV_FILE" && -x "$ROOT/.venv/bin/litellm" ]] || { echo "Chưa cài. Chạy: $ROOT/install.sh"; exit 1; }
+  set -a; source "$ENV_FILE"; set +a
+}
+
+set_key() {
+  read -rsp "Dán SubQ API key (không hiện trên màn hình): " k; echo
+  [[ -z "$k" ]] && { echo "Key rỗng, huỷ."; exit 1; }
+  local mk; mk="$(grep '^PROXY_MASTER_KEY=' "$ENV_FILE" | cut -d= -f2-)"
+  ( umask 077; printf 'SUBQ_API_KEY=%s\nPROXY_MASTER_KEY=%s\n' "$k" "$mk" > "$ENV_FILE" )
+  echo "Đã lưu key vào $ENV_FILE"
+  proxy_stop >/dev/null 2>&1 || true   # proxy cũ còn giữ key cũ
+}
+
+proxy_up() { curl -fs -m 2 "http://127.0.0.1:$PORT/health/liveliness" >/dev/null 2>&1; }
+
+key_fp() { printf '%s' "$SUBQ_API_KEY" | shasum -a 256 | cut -c1-16; }
+
+proxy_start() {
+  # Proxy đang chạy với key khác (vừa đổi key) -> khởi động lại
+  if proxy_up; then
+    [[ "$(cat "$PIDFILE.key" 2>/dev/null)" == "$(key_fp)" ]] && return 0
+    echo "Key đã đổi, khởi động lại proxy ..."; proxy_stop >/dev/null
+  fi
+  echo "Đang bật proxy SubQ ở cổng $PORT ..."
+  ( cd "$ROOT" && nohup "$ROOT/.venv/bin/litellm" --config "$ROOT/litellm.yaml" \
+      --host 127.0.0.1 --port "$PORT" >"$LOG" 2>&1 & )
+  for _ in $(seq 1 60); do
+    if proxy_up; then key_fp >"$PIDFILE.key"; echo "Proxy sẵn sàng."; return 0; fi
+    sleep 1
+  done
+  echo "Proxy không lên được. Xem log: $LOG"; tail -20 "$LOG"; exit 1
+}
+
+proxy_stop() {
+  # Tắt theo tiến trình đang giữ cổng (pid của nohup không phải pid thật của litellm)
+  local pids; pids="$(lsof -t -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true)"
+  rm -f "$PIDFILE" "$PIDFILE.key"
+  if [[ -n "$pids" ]]; then
+    kill $pids 2>/dev/null || true
+    for _ in $(seq 1 10); do proxy_up || break; sleep 1; done
+    echo "Đã tắt proxy."
+  else
+    echo "Proxy không chạy."
+  fi
+}
+
+direct_test() {
+  load_env
+  curl -sS https://api.subq.ai/v1/chat/completions \
+    -H "Authorization: Bearer $SUBQ_API_KEY" -H "Content-Type: application/json" \
+    -d "{\"model\":\"$MODEL\",\"reasoning_effort\":\"low\",\"max_tokens\":800,\"messages\":[{\"role\":\"user\",\"content\":\"Trả lời đúng một câu: bạn là model nào?\"}]}"
+  echo
+}
+
+usage() {
+  cat <<EOF
+subq                 Mở Claude Code chạy bằng SubQ (thư mục hiện tại)
+subq -p "câu hỏi"    Hỏi một lần rồi thoát (mọi tham số của claude đều dùng được)
+subq key             Nhập / đổi SubQ API key
+subq test            Gọi thẳng API SubQ để kiểm tra key
+subq status|stop|log Trạng thái / tắt / xem log proxy
+EOF
+}
+
+case "${1:-}" in
+  key)    load_env; set_key; exit ;;
+  test)   direct_test; exit ;;
+  stop)   proxy_stop; exit ;;
+  status) proxy_up && echo "Proxy đang chạy (cổng $PORT)" || echo "Proxy đang tắt"; exit ;;
+  log)    tail -f "$LOG"; exit ;;
+  help|-h|--help) usage; exit ;;
+esac
+
+load_env
+if [[ -z "${SUBQ_API_KEY:-}" ]]; then set_key; load_env; fi
+proxy_start
+
+export CLAUDE_CONFIG_DIR="$ROOT/claude-home"          # cấu hình, lịch sử, memory riêng
+export ANTHROPIC_BASE_URL="http://127.0.0.1:$PORT"
+export ANTHROPIC_AUTH_TOKEN="$PROXY_MASTER_KEY"
+unset ANTHROPIC_API_KEY SUBQ_API_KEY
+export ANTHROPIC_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="$MODEL"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="$MODEL"
+export CLAUDE_CODE_SUBAGENT_MODEL="$MODEL"
+export CLAUDE_CODE_MAX_CONTEXT_TOKENS=4000000
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+export DISABLE_AUTOUPDATER=1
+
+exec claude "$@"

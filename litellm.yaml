@@ -1,0 +1,17 @@
+# Proxy cục bộ: Claude Code (Anthropic Messages API) -> SubQ (OpenAI-compatible)
+model_list:
+  - model_name: "*"
+    litellm_params:
+      model: openai/subq-savant-latest
+      api_base: https://api.subq.ai/v1
+      api_key: os.environ/SUBQ_API_KEY
+      # Savant chỉ nhận temperature = 1 hoặc bỏ trống -> luôn bỏ
+      additional_drop_params: ["temperature", "top_p", "top_k"]
+
+litellm_settings:
+  drop_params: true          # bỏ các tham số SubQ không hỗ trợ thay vì báo lỗi 400
+  num_retries: 3             # tự thử lại khi 429 / 5xx
+  request_timeout: 600
+
+general_settings:
+  master_key: os.environ/PROXY_MASTER_KEY
